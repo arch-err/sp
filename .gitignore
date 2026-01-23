@@ -1,0 +1,16 @@
+# Binary
+sp
+sp.exe
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Go
+dist/
