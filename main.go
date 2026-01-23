@@ -16,7 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 type Shell struct {
 	Name    string `yaml:"name"`
@@ -25,19 +25,21 @@ type Shell struct {
 }
 
 type Config struct {
-	Shells []Shell `yaml:"shells"`
+	Shells     []Shell `yaml:"shells"`
+	ShowSearch bool    `yaml:"show_search"`
 }
 
 type model struct {
-	shells    []Shell
-	filtered  []Shell
-	cursor    int
-	selected  *Shell
-	query     string
-	width     int
-	height    int
-	quitting  bool
-	showError bool
+	shells     []Shell
+	filtered   []Shell
+	cursor     int
+	selected   *Shell
+	query      string
+	width      int
+	height     int
+	quitting   bool
+	showError  bool
+	showSearch bool
 }
 
 type clearErrorMsg struct{}
@@ -66,6 +68,9 @@ var (
 
 	dimStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("240"))
+
+	inputStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("252"))
 )
 
 func getConfigPath() string {
@@ -140,7 +145,10 @@ func createDefaultConfig() error {
 		return nil // Config already exists
 	}
 
-	defaultConfig := `shells:
+	defaultConfig := `# Show the search input box (fuzzy search works regardless)
+show_search: false
+
+shells:
   - name: "Local"
     command: "exec $SHELL"
     default: true
@@ -165,12 +173,13 @@ func sortShellsWithDefaultFirst(shells []Shell) []Shell {
 	return append(result, others...)
 }
 
-func initialModel(shells []Shell) model {
-	sorted := sortShellsWithDefaultFirst(shells)
+func initialModel(config Config) model {
+	sorted := sortShellsWithDefaultFirst(config.Shells)
 	return model{
-		shells:   sorted,
-		filtered: sorted,
-		cursor:   0,
+		shells:     sorted,
+		filtered:   sorted,
+		cursor:     0,
+		showSearch: config.ShowSearch,
 	}
 }
 
@@ -279,6 +288,16 @@ func (m model) View() string {
 
 	var b strings.Builder
 
+	// Show search box if enabled
+	if m.showSearch && !m.showError {
+		if m.query == "" {
+			b.WriteString(dimStyle.Render("> type to search..."))
+		} else {
+			b.WriteString(inputStyle.Render("> " + m.query))
+		}
+		b.WriteString("\n\n")
+	}
+
 	if m.showError {
 		b.WriteString(errorTextStyle.Render("ERROR: You have to pick a shell"))
 	} else if len(m.filtered) == 0 {
@@ -332,6 +351,7 @@ Usage:
 Config location: ` + getConfigPath() + `
 
 Config format:
+  show_search: false  # Show/hide the search input box
   shells:
     - name: "Local"
       command: "exec $SHELL"
@@ -459,7 +479,7 @@ func main() {
 	}
 
 	p := tea.NewProgram(
-		initialModel(config.Shells),
+		initialModel(config),
 		tea.WithAltScreen(),
 	)
 

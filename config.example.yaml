@@ -1,3 +1,6 @@
+# Show the search input box (fuzzy search works regardless)
+show_search: false
+
 shells:
   - name: "Local"
     command: "exec $SHELL"
