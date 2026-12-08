@@ -26,6 +26,11 @@ tasks:
     cmds:
       - ./{{.BINARY}}
 
+  test:
+    desc: Run tests
+    cmds:
+      - go test ./...
+
   clean:
     desc: Remove build artifacts
     cmds:

@@ -1,12 +1,12 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -16,10 +16,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const version = "1.1.0"
+const version = "1.2.0-dev"
+
+var configOverride string
 
 type Shell struct {
 	Name    string `yaml:"name"`
+	Kind    string `yaml:"kind,omitempty"`
+	Image   string `yaml:"image,omitempty"`
 	Command string `yaml:"command"`
 	Default bool   `yaml:"default"`
 }
@@ -40,6 +44,8 @@ type model struct {
 	quitting   bool
 	showError  bool
 	showSearch bool
+	message    string
+	images     map[string]*sessionImage
 }
 
 type clearErrorMsg struct{}
@@ -74,6 +80,9 @@ var (
 )
 
 func getConfigPath() string {
+	if configOverride != "" {
+		return configOverride
+	}
 	configDir := os.Getenv("XDG_CONFIG_HOME")
 	if configDir == "" {
 		home, err := os.UserHomeDir()
@@ -116,8 +125,17 @@ func validateConfig(config Config) error {
 		if shell.Name == "" {
 			return fmt.Errorf("shell at index %d has no name", i)
 		}
-		if shell.Command == "" {
-			return fmt.Errorf("shell '%s' has no command", shell.Name)
+		switch shell.Kind {
+		case "", "command":
+			if strings.TrimSpace(shell.Command) == "" {
+				return fmt.Errorf("session %q has no command", shell.Name)
+			}
+		case "shell", "hyprland":
+			if shell.Command != "" {
+				return fmt.Errorf("session %q: use either kind or command", shell.Name)
+			}
+		default:
+			return fmt.Errorf("session %q: unknown kind %q", shell.Name, shell.Kind)
 		}
 		if names[shell.Name] {
 			return fmt.Errorf("duplicate shell name: '%s'", shell.Name)
@@ -149,8 +167,10 @@ func createDefaultConfig() error {
 show_search: false
 
 shells:
-  - name: "Local"
-    command: "exec $SHELL"
+  - name: "Hyprland"
+    kind: hyprland
+  - name: "Shell"
+    kind: shell
     default: true
   # - name: "Server"
   #   command: "ssh user@server"
@@ -220,9 +240,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, clearErrorAfter(700 * time.Millisecond)
 
 		case tea.KeyEnter:
-			if len(m.filtered) > 0 && m.cursor < len(m.filtered) {
-				m.selected = &m.filtered[m.cursor]
+			if m.width > 0 && (m.width < 40 || m.height < 14) {
+				return m, nil
 			}
+			if len(m.filtered) == 0 {
+				return m, nil
+			}
+			m.selected = &m.filtered[m.cursor]
 			return m, tea.Quit
 
 		case tea.KeyUp:
@@ -239,7 +263,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case tea.KeyBackspace:
 			if len(m.query) > 0 {
-				m.query = m.query[:len(m.query)-1]
+				runes := []rune(m.query)
+				m.query = string(runes[:len(runes)-1])
 				m.filterShells()
 			}
 			return m, nil
@@ -286,6 +311,11 @@ func (m model) View() string {
 		return ""
 	}
 
+	if m.width > 0 && m.height > 0 && (m.width < 40 || m.height < 14) {
+		text := lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.height).Render("Resize terminal\nMinimum 40 columns x 14 rows")
+		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, text)
+	}
+
 	var b strings.Builder
 
 	// Show search box if enabled
@@ -321,6 +351,15 @@ func (m model) View() string {
 		border = errorBorderStyle
 	}
 	content := border.Render(b.String())
+	if m.message != "" {
+		message := lipgloss.NewStyle().Width(max(1, m.width-4)).MaxHeight(3).Align(lipgloss.Center).Render(m.message)
+		content = lipgloss.JoinVertical(lipgloss.Center, content, "", message)
+	}
+	if len(m.filtered) > 0 && m.cursor < len(m.filtered) {
+		if picture := m.images[m.filtered[m.cursor].Name]; picture != nil && m.width >= 40 && m.height >= lipgloss.Height(content)+imageRows+2 {
+			content = lipgloss.JoinVertical(lipgloss.Center, picture.view(), "", content)
+		}
+	}
 
 	if m.width > 0 && m.height > 0 {
 		return lipgloss.Place(
@@ -343,6 +382,8 @@ connecting to different shells and remote hosts.
 
 Usage:
   sp              Launch the session picker
+  sp --config FILE  Use a separate config
+  sp --preview    Select sessions without launching them
   sp help         Show this help message
   sp config       Open config file in $EDITOR
   sp config -v    Validate config file
@@ -352,6 +393,8 @@ Config location: ` + getConfigPath() + `
 
 Config format:
   show_search: false  # Show/hide the search input box
+  # Entries may use kind: shell or kind: hyprland instead of command.
+  # Optional image: /path/to/image.png (PNG/JPEG/GIF in Ghostty or Kitty)
   shells:
     - name: "Local"
       command: "exec $SHELL"
@@ -436,7 +479,18 @@ func validateConfigCmd() {
 }
 
 func main() {
-	args := os.Args[1:]
+	flags := flag.NewFlagSet("sp", flag.ExitOnError)
+	flags.StringVar(&configOverride, "config", "", "use a separate configuration file")
+	preview := flags.Bool("preview", false, "select sessions without launching them")
+	versionFlag := flags.Bool("version", false, "show version")
+	flags.BoolVar(versionFlag, "v", false, "show version")
+	flags.Usage = printHelp
+	flags.Parse(os.Args[1:])
+	if *versionFlag {
+		printVersion()
+		return
+	}
+	args := flags.Args()
 
 	if len(args) > 0 {
 		switch args[0] {
@@ -478,25 +532,35 @@ func main() {
 		os.Exit(1)
 	}
 
-	p := tea.NewProgram(
-		initialModel(config),
-		tea.WithAltScreen(),
-	)
-
-	result, err := p.Run()
+	images, err := loadSessionImages(config)
 	if err != nil {
-		log.Error("Failed to run", "error", err)
+		log.Error("Failed to load image", "error", err)
 		os.Exit(1)
 	}
-
-	m := result.(model)
-	if m.selected != nil {
-		shell := os.Getenv("SHELL")
-		if shell == "" {
-			shell = "/bin/sh"
+	output := &imageOutput{ReadWriteCloser: os.Stdout, images: images}
+	message := ""
+	for {
+		m := initialModel(config)
+		m.images = images
+		m.message = message
+		p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(output))
+		result, err := p.Run()
+		if err != nil {
+			log.Error("Failed to run", "error", err)
+			os.Exit(1)
 		}
-
-		args := []string{shell, "-c", m.selected.Command}
-		syscall.Exec(shell, args, os.Environ())
+		chosen := result.(model).selected
+		if chosen == nil {
+			return
+		}
+		if *preview {
+			message = "Preview: " + chosen.Name + " selected."
+			continue
+		}
+		if err := runSession(*chosen); err != nil {
+			message = err.Error()
+		} else {
+			message = ""
+		}
 	}
 }

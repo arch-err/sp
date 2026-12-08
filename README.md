@@ -1,145 +1,34 @@
-<p align="center">
-  <h1 align="center">Session Picker</h1>
-  <p align="center">A simple, configurable terminal session picker TUI</p>
-</p>
+# Session Picker
 
-<p align="center">
-  <a href="https://github.com/arch-err/sp/releases"><img src="https://img.shields.io/github/v/release/arch-err/sp?style=flat-square" alt="Release"></a>
-  <a href="https://github.com/arch-err/sp/actions"><img src="https://img.shields.io/github/actions/workflow/status/arch-err/sp/release.yaml?style=flat-square" alt="Build"></a>
-  <a href="https://goreportcard.com/report/github.com/arch-err/sp"><img src="https://goreportcard.com/badge/github.com/arch-err/sp?style=flat-square" alt="Go Report Card"></a>
-  <a href="https://github.com/arch-err/sp/blob/main/LICENSE"><img src="https://img.shields.io/github/license/arch-err/sp?style=flat-square" alt="License"></a>
-</p>
+[![License: MIT](https://img.shields.io/badge/license-MIT-neutral)](LICENSE)
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go">
-  <img src="https://img.shields.io/badge/Bubble%20Tea-FF69B4?style=flat-square" alt="Bubble Tea">
-  <img src="https://img.shields.io/badge/Lip%20Gloss-FF6F91?style=flat-square" alt="Lip Gloss">
-  <img src="https://img.shields.io/badge/Built%20with-Claude%20Code-cc785c?style=flat-square" alt="Built with Claude Code">
-</p>
+**sp** launches Hyprland, an interactive shell, or a configured command from a small terminal menu. Exiting a session returns to the picker. [Forgejo](https://git.3rr.dev/arch-err/sp) is the source; [GitHub](https://github.com/arch-err/sp) is its push mirror.
 
----
-
-**sp** is a minimal TUI for quickly selecting and launching shell sessions. Perfect for developers who work across multiple remote hosts daily and want a fast, keyboard-driven way to pick their session when opening a new terminal.
-
-> **Why not just bash + fzf?**
->
-> Look, this whole thing could've been a 5-line bash script with fzf. But I spent 40 minutes digging through fzf flags trying to get the exact look I wanted (centered, minimal, right colors, no chrome). Then I said "screw it" and vibe-coded this entire project from an empty directory in about 10 minutes with Claude Code. Sometimes the "proper" tool isn't the fastest path.
-
-## Features
-
-- Centered, minimal TUI with fuzzy search
-- Configure multiple shells/sessions via YAML
-- Set a default session (always appears first)
-- Keyboard-driven navigation
-- Hidden search box by default (just start typing) - optionally visible via config
-- XDG Base Directory compliant config
-
-## Installation
-
-### Using Go
-
-```bash
-go install github.com/arch-err/sp@latest
-```
-
-### Manual Installation
-
-```bash
-git clone https://github.com/arch-err/sp.git
-cd sp
+```sh
 go build -o sp .
-mv sp ~/.local/bin/  # or anywhere in your PATH
+./sp --config config.example.yaml
+./sp --config config.example.yaml --preview  # select without launching
 ```
 
-### From Releases
+Run the binary inside Ghostty for development. This does not install a TTY login hook. Hyprland itself can only launch from a local Linux virtual console other than tty1, with no graphical session already active for the user. It starts through UWSM.
 
-Download the latest binary from the [releases page](https://github.com/arch-err/sp/releases).
-
-## Usage
-
-```bash
-sp              # Launch the session picker
-sp help         # Show help
-sp config       # Open config in $EDITOR
-sp config -v    # Validate config
-sp version      # Show version
-```
-
-### Controls
-
-| Key | Action |
-|-----|--------|
-| `Up/Down` | Navigate |
-| `Enter` | Select session |
-| `Esc` | Clear search |
-| `Type` | Fuzzy search (works even when search box is hidden) |
-| `Ctrl+C` | Quit |
-
-## Configuration
-
-Config is stored at `$XDG_CONFIG_HOME/session-picker/config.yaml` (defaults to `~/.config/session-picker/config.yaml`).
-
-Run `sp config` to create and edit your config file.
-
-### Example Config
+Configuration lives at `$XDG_CONFIG_HOME/session-picker/config.yaml` (normally `~/.config/session-picker/config.yaml`). Existing files are preserved. `--config FILE` chooses a separate file.
 
 ```yaml
-# Show the search input box (fuzzy search works regardless)
 show_search: false
-
 shells:
-  - name: "Local"
-    command: "exec $SHELL"
+  - name: Hyprland
+    kind: hyprland
+    image: ~/Pictures/desktop.png
+  - name: Shell
+    kind: shell
     default: true
-  - name: "Desktop"
-    command: "ssh user@desktop"
-  - name: "Work"
-    command: "ssh me@work.example.com"
-  - name: "Production"
-    command: "ssh admin@prod.example.com"
+  - name: Server
+    command: ssh user@server
 ```
 
-### Config Options
+Use `kind: shell`, `kind: hyprland`, or a shell `command`. One entry may be the default. Arrow keys navigate; typing filters; Escape clears the filter; Enter launches; Ctrl+C exits. `sp config` edits the config and `sp config -v` validates it.
 
-#### Global Options
+An optional `image` shows above the menu for the selected session in Ghostty and Kitty, using the Kitty graphics protocol and Unicode placeholders. PNG, JPEG, and the first GIF frame are supported. Relative paths resolve beside the config. The menu needs at least 40 columns and 14 rows. Images hide when space is limited, and are skipped in unsupported terminals and multiplexers. Image files must be under 16 MiB and 16 million pixels. The binary does not link libghostty; Ghostty handles rendering.
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `show_search` | bool | `false` | Show the search input box. Fuzzy search works regardless - just start typing. When hidden, the UI is cleaner and more minimal. |
-
-#### Shell Options
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `name` | string | Yes | Display name for the session |
-| `command` | string | Yes | Command to execute when selected |
-| `default` | bool | No | If true, this session appears first (only one allowed) |
-
-## Terminal Startup
-
-To use `sp` as your terminal's startup command, set it as your shell's initial command or in your terminal emulator's config:
-
-**Ghostty:**
-```
-command = /path/to/sp
-```
-
-**Alacritty:**
-```yaml
-shell:
-  program: /path/to/sp
-```
-
-**Kitty:**
-```conf
-shell /path/to/sp
-```
-
-**WezTerm:**
-```lua
-config.default_prog = { '/path/to/sp' }
-```
-
-## License
-
-MIT
+Requires Go 1.25.5+ to build. Existing [Taskfile](Taskfile.yaml) commands build, run, format, test, and install the binary. Session selection provides no authentication or screen locking.
