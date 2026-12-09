@@ -246,7 +246,7 @@ class AuthenticationTests(unittest.TestCase):
         while time.monotonic() < deadline:
             try:
                 state = Path(f"/proc/{worker}/stat").read_text().split()[2]
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
                 state = None
                 break
             if state == "Z":
