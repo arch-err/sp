@@ -93,7 +93,7 @@ void ui_render(struct app *app) {
         ui_position(input_row + 1, dot_col + (int)visible);
         if (!app->busy && !app->blocked && app->worker > 0 && app->worker_ready) fputs("\033[?25h", stdout);
     } else {
-        int row = middle - 3;
+        int row = middle - 1;
         box(row, col, width, 6, "Session");
         for (unsigned int i = 0; i < 2; ++i) {
             ui_position(row + 2 + (int)i, col + 2);
