@@ -118,17 +118,17 @@ void status_refresh(struct system_status *status) {
 }
 
 int status_format(const struct system_status *status, bool icons, char *output, size_t size) {
-    const char *network = status->network == NETWORK_CONNECTED ? "Connected" : status->network == NETWORK_LOCAL ? "Local" : "Offline";
-    const char *link = status->network == NETWORK_OFFLINE ? "" : status->wifi ? "" : "";
-    int cells = 0;
+    const char *link = icons ? (status->network == NETWORK_OFFLINE ? "" : status->wifi ? "" : "") :
+                               (status->network == NETWORK_OFFLINE ? "x" : "+");
+    int cells = 1;
     char battery[64] = "";
     if (status->battery >= 0) {
         static const char *levels[] = { "", "", "", "", "" };
         int level = status->battery <= 10 ? 0 : status->battery <= 35 ? 1 : status->battery <= 65 ? 2 : status->battery <= 90 ? 3 : 4;
         const char *icon = icons ? levels[level] : "BAT";
-        snprintf(battery, sizeof(battery), "%s%s%s%d%%   ", icon, status->charging ? "+" : "", icons ? "  " : " ", status->battery);
-        cells = (icons ? 1 : 3) + (status->charging ? 1 : 0) + (icons ? 2 : 1) + (status->battery == 100 ? 3 : status->battery >= 10 ? 2 : 1) + 1 + 3;
+        snprintf(battery, sizeof(battery), "%s%s%s%d%%", icon, status->charging ? "+" : "", icons ? "  " : " ", status->battery);
+        cells += 3 + (icons ? 1 : 3) + (status->charging ? 1 : 0) + (icons ? 2 : 1) + (status->battery == 100 ? 3 : status->battery >= 10 ? 2 : 1) + 1;
     }
-    snprintf(output, size, "%s%s%s%s", battery, icons ? link : "", icons ? "  " : "", network);
-    return cells + (icons ? 3 : 0) + (int)strlen(network);
+    snprintf(output, size, "%s%s%s", link, status->battery >= 0 ? "   " : "", battery);
+    return cells;
 }

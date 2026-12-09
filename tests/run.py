@@ -104,18 +104,18 @@ class StatusTests(unittest.TestCase):
             return int(battery), int(charging), text
 
     def test_battery_percentage_and_charging(self):
-        self.assertEqual(self.probe(89), (89, 0, "BAT 89%   Offline"))
-        self.assertEqual(self.probe(100, charging=True), (100, 1, "BAT+ 100%   Offline"))
-        self.assertEqual(self.probe(0), (0, 0, "BAT 0%   Offline"))
+        self.assertEqual(self.probe(89), (89, 0, "x   BAT 89%"))
+        self.assertEqual(self.probe(100, charging=True), (100, 1, "x   BAT+ 100%"))
+        self.assertEqual(self.probe(0), (0, 0, "x   BAT 0%"))
 
     def test_no_battery_and_unusable_readings_are_omitted(self):
         for capacity in (None, -1, 101, "invalid", ""):
             with self.subTest(capacity=capacity):
-                self.assertEqual(self.probe(capacity), (-1, 0, "Offline"))
+                self.assertEqual(self.probe(capacity), (-1, 0, "x"))
 
     def test_peripheral_and_absent_batteries_are_omitted(self):
-        self.assertEqual(self.probe(80, scope="Device"), (-1, 0, "Offline"))
-        self.assertEqual(self.probe(80, present="0"), (-1, 0, "Offline"))
+        self.assertEqual(self.probe(80, scope="Device"), (-1, 0, "x"))
+        self.assertEqual(self.probe(80, present="0"), (-1, 0, "x"))
 
 
 class AuthenticationTests(unittest.TestCase):
