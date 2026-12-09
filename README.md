@@ -25,7 +25,7 @@ sp          # choose a session
 sp --lock   # authenticate, then choose
 ```
 
-`↑` / `↓` or `j` / `k` select · `Enter` launches · `q` / `Ctrl+C` exits the unlocked picker. Exiting a session returns to the menu. Hyprland requires tty2–tty63 and no existing graphical session for the user.
+`↑` / `↓` or `j` / `k` select · `Enter` launches · `q` / `Ctrl+C` exits the unlocked picker. Exiting a session returns to the menu. Hyprland requires tty2–tty63 and no existing graphical session for the user. Ghostty KMS consoles hand off to their physical VT through the console supervisor.
 
 Ghostty or Kitty render the images; a Nerd Font supplies the status icons. Use `--no-images` for the text fallback or `--dec-clock` for DEC double-height rows on supporting terminals. Minimum size: 40 × 24 cells.
 
