@@ -20,7 +20,7 @@ Add the input to your flake:
 
 ```nix
 inputs.sp = {
-  url = "git+https://git.3rr.dev/arch-err/sp?ref=redesign";
+  url = "git+https://git.3rr.dev/arch-err/sp?ref=main";
   inputs.nixpkgs.follows = "nixpkgs";
 };
 ```
@@ -32,7 +32,7 @@ sp.nixosModules.default
 { programs.sp.enable = true; }
 ```
 
-The module installs `sp` and its PAM policy. It does not change your terminal startup command, autologin, or TTY configuration. The rewrite currently lives on `redesign`.
+The module installs `sp` and its PAM policy. It does not change your terminal startup command, autologin, or TTY configuration.
 
 For Home Manager without the module, add `inputs.sp.packages.${pkgs.stdenv.hostPlatform.system}.sp` to `home.packages`; authentication then uses the host's `sp` or `login` PAM policy. Packages are exposed for `x86_64-linux` and `aarch64-linux`.
 
