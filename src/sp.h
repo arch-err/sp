@@ -11,6 +11,7 @@
 #define SP_AVATAR_ID 730001
 #define SP_CLOCK_ID 730002
 #define SP_CLOCK_COLUMNS 14
+#define SP_METRIC_SAMPLES 60
 
 enum auth_event_type { AUTH_READY = 1, AUTH_COUNT, AUTH_BUSY, AUTH_FAILURE, AUTH_UNAVAILABLE, AUTH_BLOCKED };
 struct auth_event { unsigned int type, count; };
@@ -29,9 +30,18 @@ struct system_status {
     time_t updated;
 };
 
+struct metrics {
+    double cpu[SP_METRIC_SAMPLES], memory[SP_METRIC_SAMPLES];
+    unsigned int next, count;
+    unsigned long long previous_total, previous_idle;
+    bool baseline;
+    time_t updated;
+};
+
 struct app {
     struct screen screen;
     struct system_status status;
+    struct metrics metrics;
     struct termios original;
     bool raw, locked, busy, blocked, quit, worker_ready;
     unsigned int dots, selected, failures;
@@ -43,6 +53,8 @@ struct app {
     char shell[1024];
     char helper[4096];
 };
+
+void metrics_refresh(struct metrics *metrics);
 
 void status_refresh(struct system_status *status);
 int status_format(const struct system_status *status, bool icons, char *output, size_t size);
