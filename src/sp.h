@@ -9,6 +9,7 @@
 #define SP_PASSWORD_MAX 512
 #define SP_AVATAR_ID 730001
 #define SP_CLOCK_ID 730002
+#define SP_CLOCK_COLUMNS 14
 
 enum auth_event_type { AUTH_READY = 1, AUTH_COUNT, AUTH_BUSY, AUTH_FAILURE, AUTH_UNAVAILABLE, AUTH_BLOCKED };
 struct auth_event { unsigned int type, count; };
@@ -17,7 +18,7 @@ struct screen {
     int cols, rows, cell_width, cell_height;
     bool graphics, dec_clock, image_uploaded;
     int avatar_cols, avatar_rows;
-    char clock_value[6];
+    char clock_value[8];
 };
 struct app {
     struct screen screen;

@@ -135,7 +135,7 @@ int graphics_clock(struct screen *screen, const char *clock, int row, int col) {
             if (match) FcPatternDestroy(match);
             return -1;
         }
-        int width = screen->cell_width * 10, height = screen->cell_height * 2;
+        int width = screen->cell_width * SP_CLOCK_COLUMNS, height = screen->cell_height * 2;
         unsigned char *pixels = calloc((size_t)width * height, 4);
         int result = -1;
         if (!pixels || FT_Init_FreeType(&library) || FT_New_Face(library, (const char *)filename, 0, &face) ||
@@ -167,6 +167,6 @@ cleanup:
         free(pixels); FcPatternDestroy(match);
         if (result) return -1;
     }
-    graphics_place(SP_CLOCK_ID, row, col, 10, 2);
+    graphics_place(SP_CLOCK_ID, row, col, SP_CLOCK_COLUMNS, 2);
     return 0;
 }

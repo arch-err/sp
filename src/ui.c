@@ -52,8 +52,9 @@ void ui_render(struct app *app) {
     }
     time_t now = time(NULL); struct tm local;
     localtime_r(&now, &local);
-    char clock[6], date[80];
+    char clock[6], padded_clock[8], date[80];
     strftime(clock, sizeof(clock), "%H:%M", &local);
+    snprintf(padded_clock, sizeof(padded_clock), " %s ", clock);
     char weekday[24], month[24];
     strftime(weekday, sizeof(weekday), "%A", &local);
     strftime(month, sizeof(month), "%B", &local);
@@ -61,11 +62,11 @@ void ui_render(struct app *app) {
     int clock_row = screen->rows / 8 + 1;
     if (screen->dec_clock) {
         // DEC double-height rows have half as many addressable columns.
-        int col = (screen->cols / 2 - 5) / 2 + 1;
-        ui_position(clock_row, col); printf("\033#3%s", clock);
-        ui_position(clock_row + 1, col); printf("\033#4%s", clock);
-    } else if (!screen->graphics || graphics_clock(screen, clock, clock_row, (screen->cols - 10) / 2 + 1)) {
-        fputs(WHITE, stdout); ui_center(clock_row, clock, screen->cols);
+        int col = (screen->cols / 2 - 7) / 2 + 1;
+        ui_position(clock_row, col); printf("\033#3%s", padded_clock);
+        ui_position(clock_row + 1, col); printf("\033#4%s", padded_clock);
+    } else if (!screen->graphics || graphics_clock(screen, padded_clock, clock_row, (screen->cols - SP_CLOCK_COLUMNS) / 2 + 1)) {
+        fputs(WHITE, stdout); ui_center(clock_row, padded_clock, screen->cols);
     }
     fputs(MUTED, stdout); ui_center(clock_row + 3, date, screen->cols); fputs(WHITE, stdout);
     int middle = screen->rows / 2 + 1, width = 30, col = (screen->cols - width) / 2 + 1;
@@ -80,7 +81,7 @@ void ui_render(struct app *app) {
         int input_row = name_row + (screen->rows < 28 ? 2 : 3);
         box(input_row, col, width, 3, "Password");
         unsigned int visible = app->dots > (unsigned int)(width - 7) ? (unsigned int)(width - 7) : app->dots;
-        int dot_col = (screen->cols - (int)visible) / 2 + 1;
+        int dot_col = col + 2;
         ui_position(input_row + 1, dot_col); fputs(GREEN, stdout);
         for (unsigned int i = 0; i < visible; ++i) fputs("•", stdout);
         fputs(WHITE, stdout);
