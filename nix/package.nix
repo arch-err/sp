@@ -10,6 +10,8 @@
   freetype,
   fontconfig,
   uwsm,
+  nss_wrapper,
+  doCheck ? false,
 }:
 
 stdenv.mkDerivation {
@@ -18,13 +20,16 @@ stdenv.mkDerivation {
 
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [
-      ../src
-      ../assets
-      ../tools
-      ../Justfile
-      ../LICENSE
-    ];
+    fileset = lib.fileset.unions (
+      [
+        ../src
+        ../assets
+        ../tools
+        ../Justfile
+        ../LICENSE
+      ]
+      ++ lib.optionals doCheck [ ../tests ]
+    );
   };
 
   nativeBuildInputs = [
@@ -43,6 +48,18 @@ stdenv.mkDerivation {
     runHook preBuild
     just build
     runHook postBuild
+  '';
+  inherit doCheck;
+  nativeCheckInputs = lib.optionals doCheck [ nss_wrapper ];
+  checkPhase = lib.optionalString doCheck ''
+    runHook preCheck
+    # Sandbox accounts have no interactive shell. Supply a test-only account
+    # database so the shell-return test exercises the real session launcher.
+    printf 'sp-test:x:%s:%s:Test user:%s:%s\n' "$(id -u)" "$(id -g)" "$TMPDIR" "$SHELL" > "$TMPDIR/passwd"
+    printf 'sp-test:x:%s:\n' "$(id -g)" > "$TMPDIR/group"
+    NSS_WRAPPER_PASSWD="$TMPDIR/passwd" NSS_WRAPPER_GROUP="$TMPDIR/group" \
+      LD_PRELOAD=${lib.getLib nss_wrapper}/lib/libnss_wrapper.so python3 tests/run.py
+    runHook postCheck
   '';
   installPhase = ''
     runHook preInstall

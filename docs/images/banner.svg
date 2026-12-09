@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="180" viewBox="0 0 900 180" role="img" aria-labelledby="title desc">
+  <title id="title">sp — Session Picker</title>
+  <desc id="desc">A minimal black terminal banner with a green prompt and white sp wordmark.</desc>
+  <rect width="900" height="180" rx="12" fill="#000"/>
+  <path d="m245 62 22 22-22 22" fill="none" stroke="#00cc00" stroke-width="5" stroke-linecap="square"/>
+  <text x="292" y="110" fill="#e7e7e7" font-family="monospace" font-size="80" font-weight="500" letter-spacing="-5">sp</text>
+  <path d="M400 109h36" stroke="#00cc00" stroke-width="5"/>
+  <text x="472" y="85" fill="#e7e7e7" font-family="monospace" font-size="22">session picker</text>
+  <text x="472" y="112" fill="#929292" font-family="monospace" font-size="15">Hyprland / shell / PAM</text>
+</svg>
