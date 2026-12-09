@@ -1,145 +1,60 @@
-<p align="center">
-  <h1 align="center">Session Picker</h1>
-  <p align="center">A simple, configurable terminal session picker TUI</p>
-</p>
+# Session Picker
 
-<p align="center">
-  <a href="https://github.com/arch-err/sp/releases"><img src="https://img.shields.io/github/v/release/arch-err/sp?style=flat-square" alt="Release"></a>
-  <a href="https://github.com/arch-err/sp/actions"><img src="https://img.shields.io/github/actions/workflow/status/arch-err/sp/release.yaml?style=flat-square" alt="Build"></a>
-  <a href="https://goreportcard.com/report/github.com/arch-err/sp"><img src="https://goreportcard.com/badge/github.com/arch-err/sp?style=flat-square" alt="Go Report Card"></a>
-  <a href="https://github.com/arch-err/sp/blob/main/LICENSE"><img src="https://img.shields.io/github/license/arch-err/sp?style=flat-square" alt="License"></a>
-</p>
+[![Nix flake](https://img.shields.io/badge/Nix-flake-5277c3?logo=nixos&logoColor=white)](flake.nix)
+[![MIT](https://img.shields.io/badge/license-MIT-neutral)](LICENSE)
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go">
-  <img src="https://img.shields.io/badge/Bubble%20Tea-FF69B4?style=flat-square" alt="Bubble Tea">
-  <img src="https://img.shields.io/badge/Lip%20Gloss-FF6F91?style=flat-square" alt="Lip Gloss">
-  <img src="https://img.shields.io/badge/Built%20with-Claude%20Code-cc785c?style=flat-square" alt="Built with Claude Code">
-</p>
+**sp** is a small Linux terminal picker for Hyprland or an interactive shell, with an optional PAM password gate.
 
----
+![Session Picker running in Ghostty](docs/images/picker.png)
 
-**sp** is a minimal TUI for quickly selecting and launching shell sessions. Perfect for developers who work across multiple remote hosts daily and want a fast, keyboard-driven way to pick their session when opening a new terminal.
+<details>
+<summary>Password gate</summary>
 
-> **Why not just bash + fzf?**
->
-> Look, this whole thing could've been a 5-line bash script with fzf. But I spent 40 minutes digging through fzf flags trying to get the exact look I wanted (centered, minimal, right colors, no chrome). Then I said "screw it" and vibe-coded this entire project from an empty directory in about 10 minutes with Claude Code. Sometimes the "proper" tool isn't the fastest path.
+![Session Picker password view in Ghostty](docs/images/lock.png)
 
-## Features
+</details>
 
-- Centered, minimal TUI with fuzzy search
-- Configure multiple shells/sessions via YAML
-- Set a default session (always appears first)
-- Keyboard-driven navigation
-- Hidden search box by default (just start typing) - optionally visible via config
-- XDG Base Directory compliant config
+## NixOS
 
-## Installation
+Add the input to your flake:
 
-### Using Go
-
-```bash
-go install github.com/arch-err/sp@latest
+```nix
+inputs.sp = {
+  url = "git+https://git.3rr.dev/arch-err/sp?ref=main";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
 ```
 
-### Manual Installation
+Include `sp` in your outputs arguments and add these entries to `nixosSystem.modules`:
 
-```bash
-git clone https://github.com/arch-err/sp.git
-cd sp
-go build -o sp .
-mv sp ~/.local/bin/  # or anywhere in your PATH
+```nix
+sp.nixosModules.default
+{ programs.sp.enable = true; }
 ```
 
-### From Releases
+The module installs `sp` and its PAM policy. It does not change your terminal startup command, autologin, or TTY configuration.
 
-Download the latest binary from the [releases page](https://github.com/arch-err/sp/releases).
+For Home Manager without the module, add `inputs.sp.packages.${pkgs.stdenv.hostPlatform.system}.sp` to `home.packages`; authentication then uses the host's `sp` or `login` PAM policy. Packages are exposed for `x86_64-linux` and `aarch64-linux`.
 
-## Usage
+## Use
 
-```bash
-sp              # Launch the session picker
-sp help         # Show help
-sp config       # Open config in $EDITOR
-sp config -v    # Validate config
-sp version      # Show version
+```sh
+sp          # choose a session
+sp --lock   # authenticate before the picker appears
 ```
 
-### Controls
+Arrow keys or j/k select; Enter launches; q or Ctrl+C exits the unlocked picker. Exiting a session returns to the menu. Hyprland requires tty2–tty63 and no existing graphical session for the user.
 
-| Key | Action |
-|-----|--------|
-| `Up/Down` | Navigate |
-| `Enter` | Select session |
-| `Esc` | Clear search |
-| `Type` | Fuzzy search (works even when search box is hidden) |
-| `Ctrl+C` | Quit |
+Ghostty or Kitty provide the circular profile image and large clock. A Nerd Font supplies the status icons. `--no-images` selects the text fallback; `--dec-clock` uses DEC double-height rows on supporting terminals. Minimum size: 40 columns × 24 rows.
 
-## Configuration
+`--lock` is a terminal authentication gate, **not a desktop lock screen**. Closing the terminal or switching away remains possible. Passwords briefly exist in RAM; see [security details](SECURITY.md).
 
-Config is stored at `$XDG_CONFIG_HOME/session-picker/config.yaml` (defaults to `~/.config/session-picker/config.yaml`).
+## Develop
 
-Run `sp config` to create and edit your config file.
-
-### Example Config
-
-```yaml
-# Show the search input box (fuzzy search works regardless)
-show_search: false
-
-shells:
-  - name: "Local"
-    command: "exec $SHELL"
-    default: true
-  - name: "Desktop"
-    command: "ssh user@desktop"
-  - name: "Work"
-    command: "ssh me@work.example.com"
-  - name: "Production"
-    command: "ssh admin@prod.example.com"
+```sh
+nix develop -c just run
+nix develop -c just test
+nix build                  # result/bin/sp and its authentication helper
 ```
 
-### Config Options
-
-#### Global Options
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `show_search` | bool | `false` | Show the search input box. Fuzzy search works regardless - just start typing. When hidden, the UI is cleaner and more minimal. |
-
-#### Shell Options
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `name` | string | Yes | Display name for the session |
-| `command` | string | Yes | Command to execute when selected |
-| `default` | bool | No | If true, this session appears first (only one allowed) |
-
-## Terminal Startup
-
-To use `sp` as your terminal's startup command, set it as your shell's initial command or in your terminal emulator's config:
-
-**Ghostty:**
-```
-command = /path/to/sp
-```
-
-**Alacritty:**
-```yaml
-shell:
-  program: /path/to/sp
-```
-
-**Kitty:**
-```conf
-shell /path/to/sp
-```
-
-**WezTerm:**
-```lua
-config.default_prog = { '/path/to/sp' }
-```
-
-## License
-
-MIT
+[Forgejo source](https://git.3rr.dev/arch-err/sp) · [GitHub mirror](https://github.com/arch-err/sp)
