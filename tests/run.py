@@ -23,7 +23,6 @@ PAM.mkdir(exist_ok=True)
 MODULE = TEST / "pam_sp_test.so"
 SECRET = b"sp-synthetic-pass-9"
 subprocess.run(["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/status_probe.c"), "-o", str(TEST / "status_probe")], check=True)
-subprocess.run(["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/metrics_probe.c"), "-o", str(TEST / "metrics_probe")], check=True)
 PAM_FLAGS = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "pam"], text=True))
 subprocess.run(["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", str(ROOT / "tests/pam_test.c"), "-o", str(MODULE), *PAM_FLAGS], check=True)
 subprocess.run(["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", f'-DSP_TEST_PAM_DIR="{PAM}"', str(ROOT / "src/auth.c"), "-o", str(TEST / "sp-auth"), *PAM_FLAGS], check=True)
@@ -89,12 +88,6 @@ class Terminal:
         os.close(self.slave)
         if SECRET in self.output:
             raise AssertionError("synthetic password leaked to terminal output")
-
-
-class MetricsTests(unittest.TestCase):
-    def test_cpu_deltas_and_available_memory_accounting(self):
-        with tempfile.TemporaryDirectory() as directory:
-            subprocess.run([str(TEST / "metrics_probe"), directory], check=True)
 
 
 class StatusTests(unittest.TestCase):
@@ -265,8 +258,6 @@ class AuthenticationTests(unittest.TestCase):
         terminal = self.open(locked=False)
         terminal.expect(b" Session ")
         self.assertNotIn(b"Password", terminal.output)
-        self.assertIn(b"CPU", terminal.output)
-        self.assertIn(b"RAM", terminal.output)
         terminal.type(b"\r")
         terminal.expect(b"Hyprland requires tty2")
         terminal.type(b"\x1b[B\r")

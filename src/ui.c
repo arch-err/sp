@@ -37,30 +37,6 @@ void ui_clear(struct app *app) {
     fputs("\033[0m\033[48;2;0;0;0m\033[2J\033[H", stdout);
 }
 
-static void sparkline(const struct metrics *metrics, const double *samples, int columns) {
-    static const char *blocks[] = { "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" };
-    unsigned int visible = metrics->count < (unsigned int)columns ? metrics->count : (unsigned int)columns;
-    for (int i = 0; i < columns - (int)visible; ++i) fputc(' ', stdout);
-    unsigned int start = (metrics->next + SP_METRIC_SAMPLES - visible) % SP_METRIC_SAMPLES;
-    for (unsigned int i = 0; i < visible; ++i) {
-        double value = samples[(start + i) % SP_METRIC_SAMPLES];
-        if (value < 0) { fputc(' ', stdout); continue; }
-        unsigned int level = (unsigned int)(value * 7 / 100);
-        fputs(blocks[level > 7 ? 7 : level], stdout);
-    }
-}
-
-static void metric_row(struct app *app, int row, int columns, const char *icon, const char *label, const double *samples) {
-    const struct metrics *metrics = &app->metrics;
-    double latest = metrics->count ? samples[(metrics->next + SP_METRIC_SAMPLES - 1) % SP_METRIC_SAMPLES] : -1;
-    char value[8] = " --%";
-    if (latest >= 0) snprintf(value, sizeof(value), "%3.0f%%", latest);
-    ui_position(row, (app->screen.cols - columns) / 2 + 1);
-    printf(MUTED "%s  %s " WHITE "%s  " MUTED, app->screen.graphics ? icon : " ", label, value);
-    sparkline(metrics, samples, columns - 13);
-    fputs(WHITE, stdout);
-}
-
 void ui_render(struct app *app) {
     struct screen *screen = &app->screen;
     screen_size(screen);
@@ -118,13 +94,6 @@ void ui_render(struct app *app) {
         if (!app->busy && !app->blocked && app->worker > 0 && app->worker_ready) fputs("\033[?25h", stdout);
     } else {
         int row = middle - 1;
-        metrics_refresh(&app->metrics);
-        int graph_row = clock_row + 5;
-        if (graph_row + 2 < row) {
-            int columns = screen->cols - 4 < 43 ? screen->cols - 4 : 43;
-            metric_row(app, graph_row, columns, "", "CPU", app->metrics.cpu);
-            metric_row(app, graph_row + (graph_row + 3 < row ? 2 : 1), columns, "󰍛", "RAM", app->metrics.memory);
-        }
         box(row, col, width, 6, "Session");
         for (unsigned int i = 0; i < 2; ++i) {
             ui_position(row + 2 + (int)i, col + 2);
