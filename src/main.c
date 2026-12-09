@@ -186,18 +186,61 @@ static int command(char *const args[], bool quiet, int timeout) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + (WIFSIGNALED(status) ? WTERMSIG(status) : 0);
 }
 
+static long vt_number(const char *value) {
+    if (!value || *value < '0' || *value > '9') return 0;
+    char *end = NULL;
+    long vt = strtol(value, &end, 10);
+    return *end == 0 && vt >= 2 && vt <= 63 ? vt : 0;
+}
+
+static bool request_desktop(const char *path) {
+    int fd = open(path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    struct stat status;
+    bool valid = fstat(fd, &status) == 0 && S_ISREG(status.st_mode) &&
+        status.st_uid == getuid() && status.st_nlink == 1 && (status.st_mode & 0777) == 0600;
+    const char request[] = "desktop\n";
+    size_t sent = 0;
+    if (valid && ftruncate(fd, 0) == 0) {
+        while (sent < sizeof(request) - 1) {
+            ssize_t count = write(fd, request + sent, sizeof(request) - 1 - sent);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) break;
+            sent += (size_t)count;
+        }
+        if (sent != sizeof(request) - 1 && ftruncate(fd, 0) < 0) {
+            close(fd);
+            return false;
+        }
+    }
+    close(fd);
+    return sent == sizeof(request) - 1;
+}
+
 static void launch(struct app *app) {
     if (app->locked) return;
     if (app->selected == 0) {
-        const char *tty = ttyname(STDIN_FILENO); char *end = NULL;
-        long vt = tty && strncmp(tty, "/dev/tty", 8) == 0 ? strtol(tty + 8, &end, 10) : 0;
-        if (vt < 2 || vt > 63 || !end || *end) {
+        const char *tty = ttyname(STDIN_FILENO);
+        const char *console = getenv("GHOSTTY_KMS_CONSOLE");
+        const char *handoff = getenv("GHOSTTY_KMS_HANDOFF_FILE");
+        bool console_pty = tty && strncmp(tty, "/dev/pts/", 9) == 0 &&
+            console && strcmp(console, "1") == 0 && handoff && *handoff;
+        long vt = console_pty ? vt_number(getenv("XDG_VTNR")) :
+            tty && strncmp(tty, "/dev/tty", 8) == 0 ? vt_number(tty + 8) : 0;
+        if (!vt) {
             snprintf(app->message, sizeof(app->message), "Hyprland requires tty2 through tty63."); return;
         }
         char *check[] = { "uwsm", "check", "is-active", NULL };
         int active = command(check, true, 5000);
         if (active != 1) {
             snprintf(app->message, sizeof(app->message), "%s", active == 0 ? "Graphical session already running." : "Cannot check graphical session.");
+            return;
+        }
+        if (console_pty) {
+            // The console supervisor must release Ghostty's seat and DRM
+            // ownership before the physical-VT login starts the compositor.
+            if (request_desktop(handoff)) app->quit = true;
+            else snprintf(app->message, sizeof(app->message), "Cannot hand off console to Hyprland.");
             return;
         }
     }

@@ -35,7 +35,7 @@ def policy(auth="", account=""):
 
 
 class Terminal:
-    def __init__(self, locked=True, no_memlock=False, graphics=False):
+    def __init__(self, locked=True, no_memlock=False, graphics=False, extra_env=None):
         self.master, self.slave = pty.openpty()
         self.original = termios.tcgetattr(self.slave)
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 90, 720, 480))
@@ -51,6 +51,9 @@ class Terminal:
         env = {**os.environ, "TERM": "xterm-ghostty" if graphics else "linux", "TERM_PROGRAM": "ghostty" if graphics else ""}
         env.pop("TMUX", None)
         env.pop("STY", None)
+        for name in ("GHOSTTY_KMS_CONSOLE", "GHOSTTY_KMS_HANDOFF_FILE", "XDG_VTNR"):
+            env.pop(name, None)
+        env.update(extra_env or {})
         self.child = subprocess.Popen([str(TEST / "sp"), *([] if graphics else ["--no-images"]), *(["--lock"] if locked else [])], stdin=self.slave, stdout=self.slave, stderr=self.slave, env=env, preexec_fn=setup)
 
     def pump(self, duration=0.1):
@@ -116,6 +119,98 @@ class StatusTests(unittest.TestCase):
     def test_peripheral_and_absent_batteries_are_omitted(self):
         self.assertEqual(self.probe(80, scope="Device"), (-1, 0, "x"))
         self.assertEqual(self.probe(80, present="0"), (-1, 0, "x"))
+
+
+class ConsoleLaunchTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        root = Path(self.directory.name)
+        self.handoff = root / "handoff"
+        self.handoff.touch(mode=0o600)
+        self.log = root / "uwsm.log"
+        command = root / "uwsm"
+        command.write_text(f"#!{shutil.which('sh')}\n"
+                           "printf '%s\\n' \"$*\" >> \"$SP_TEST_UWSM_LOG\"\n"
+                           'if [ "$*" = "check is-active" ]; then exit "$SP_TEST_UWSM_STATUS"; fi\n'
+                           'exit 77\n')
+        command.chmod(0o755)
+        self.env = {"PATH": str(root) + os.pathsep + os.environ["PATH"],
+                    "GHOSTTY_KMS_CONSOLE": "1", "XDG_VTNR": "2",
+                    "GHOSTTY_KMS_HANDOFF_FILE": str(self.handoff),
+                    "SP_TEST_UWSM_LOG": str(self.log), "SP_TEST_UWSM_STATUS": "1"}
+        self.terminal = None
+
+    def tearDown(self):
+        if self.terminal:
+            self.terminal.close()
+
+    def launch(self):
+        self.terminal = Terminal(locked=False, extra_env=self.env)
+        self.terminal.expect(b" Session ")
+        self.terminal.type(b"\r")
+        return self.terminal
+
+    def test_console_ptys_handoff_and_restore_terminal(self):
+        for vt in ("2", "6"):
+            with self.subTest(vt=vt):
+                self.env["XDG_VTNR"] = vt
+                self.handoff.write_text("stale-request")
+                self.log.unlink(missing_ok=True)
+                terminal = self.launch()
+                self.assertEqual(terminal.child.wait(timeout=5), 0)
+                self.assertEqual(self.handoff.read_text(), "desktop\n")
+                self.assertEqual(self.log.read_text().splitlines(), ["check is-active"])
+                self.assertEqual(termios.tcgetattr(terminal.slave), terminal.original)
+                terminal.close()
+                self.terminal = None
+
+    def test_desktop_pty_cannot_use_vt_environment_alone(self):
+        self.env.pop("GHOSTTY_KMS_CONSOLE")
+        self.launch().expect(b"Hyprland requires tty2")
+        self.assertEqual(self.handoff.read_text(), "")
+        self.assertFalse(self.log.exists())
+
+    def test_tty1_is_still_reserved_for_graphical_session(self):
+        self.env["XDG_VTNR"] = "1"
+        self.launch().expect(b"Hyprland requires tty2")
+        self.assertFalse(self.log.exists())
+
+    def test_malformed_console_vt_is_rejected(self):
+        self.env["XDG_VTNR"] = "2junk"
+        self.launch().expect(b"Hyprland requires tty2")
+        self.assertFalse(self.log.exists())
+
+    def test_existing_graphical_session_prevents_handoff(self):
+        self.env["SP_TEST_UWSM_STATUS"] = "0"
+        self.launch().expect(b"Graphical session already running")
+        self.assertEqual(self.handoff.read_text(), "")
+        self.assertIsNone(self.terminal.child.poll())
+
+    def test_failed_session_check_prevents_handoff(self):
+        self.env["SP_TEST_UWSM_STATUS"] = "2"
+        self.launch().expect(b"Cannot check graphical session")
+        self.assertEqual(self.handoff.read_text(), "")
+
+    def test_handoff_symlink_is_rejected_without_writing_target(self):
+        target = self.handoff.with_name("target")
+        target.write_text("untouched")
+        target.chmod(0o600)
+        self.handoff.unlink()
+        self.handoff.symlink_to(target)
+        self.launch().expect(b"Cannot hand off console")
+        self.assertEqual(target.read_text(), "untouched")
+        self.assertIsNone(self.terminal.child.poll())
+
+    def test_missing_handoff_file_is_not_created(self):
+        self.handoff.unlink()
+        self.launch().expect(b"Cannot hand off console")
+        self.assertFalse(self.handoff.exists())
+
+    def test_public_handoff_file_is_rejected(self):
+        self.handoff.chmod(0o666)
+        self.launch().expect(b"Cannot hand off console")
+        self.assertEqual(self.handoff.read_text(), "")
 
 
 class AuthenticationTests(unittest.TestCase):
