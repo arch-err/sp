@@ -103,6 +103,16 @@ void ui_render(struct app *app) {
         if (*app->message) { fputs(MUTED, stdout); ui_center(row + 8, app->message, screen->cols); }
     }
 finish:
+    if (screen->cols >= 40 && screen->rows >= 24) {
+        status_refresh(&app->status);
+        char footer[128];
+        int cells = status_format(&app->status, screen->graphics, footer, sizeof(footer));
+        // Keep the password cursor exactly where input left it.
+        fputs("\0337", stdout);
+        ui_position(screen->rows, screen->cols - cells - 1);
+        fputs(MUTED, stdout); fputs(footer, stdout);
+        fputs("\0338", stdout);
+    }
     fputs("\033[0m\033[?2026l", stdout);
     fflush(stdout);
 }

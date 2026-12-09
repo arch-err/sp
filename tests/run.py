@@ -12,6 +12,7 @@ import struct
 import subprocess
 import termios
 import time
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ PAM = TEST / "pam.d"
 PAM.mkdir(exist_ok=True)
 MODULE = TEST / "pam_sp_test.so"
 SECRET = b"sp-synthetic-pass-9"
+subprocess.run(["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/status_probe.c"), "-o", str(TEST / "status_probe")], check=True)
 PAM_FLAGS = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "pam"], text=True))
 subprocess.run(["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", str(ROOT / "tests/pam_test.c"), "-o", str(MODULE), *PAM_FLAGS], check=True)
 subprocess.run(["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", f'-DSP_TEST_PAM_DIR="{PAM}"', str(ROOT / "src/auth.c"), "-o", str(TEST / "sp-auth"), *PAM_FLAGS], check=True)
@@ -86,6 +88,34 @@ class Terminal:
         os.close(self.slave)
         if SECRET in self.output:
             raise AssertionError("synthetic password leaked to terminal output")
+
+
+class StatusTests(unittest.TestCase):
+    def probe(self, capacity=None, charging=False, scope="System", present="1"):
+        with tempfile.TemporaryDirectory() as directory:
+            if capacity is not None:
+                battery = Path(directory) / "BAT0"
+                battery.mkdir()
+                for name, value in {"type": "Battery", "capacity": str(capacity), "status": "Charging" if charging else "Discharging", "scope": scope, "present": present}.items():
+                    (battery / name).write_text(value + "\n")
+            value = subprocess.check_output([str(TEST / "status_probe"), directory], text=True).strip()
+            battery, charging, cells, text = value.split("|", 3)
+            self.assertEqual(int(cells), len(text))
+            return int(battery), int(charging), text
+
+    def test_battery_percentage_and_charging(self):
+        self.assertEqual(self.probe(89), (89, 0, "BAT 89%   Offline"))
+        self.assertEqual(self.probe(100, charging=True), (100, 1, "BAT+ 100%   Offline"))
+        self.assertEqual(self.probe(0), (0, 0, "BAT 0%   Offline"))
+
+    def test_no_battery_and_unusable_readings_are_omitted(self):
+        for capacity in (None, -1, 101, "invalid", ""):
+            with self.subTest(capacity=capacity):
+                self.assertEqual(self.probe(capacity), (-1, 0, "Offline"))
+
+    def test_peripheral_and_absent_batteries_are_omitted(self):
+        self.assertEqual(self.probe(80, scope="Device"), (-1, 0, "Offline"))
+        self.assertEqual(self.probe(80, present="0"), (-1, 0, "Offline"))
 
 
 class AuthenticationTests(unittest.TestCase):
@@ -212,13 +242,17 @@ class AuthenticationTests(unittest.TestCase):
         terminal.child.kill()
         terminal.child.wait(timeout=5)
         deadline = time.monotonic() + 3
-        while Path(f"/proc/{worker}/stat").exists() and time.monotonic() < deadline:
-            state = Path(f"/proc/{worker}/stat").read_text().split()[2]
+        state = None
+        while time.monotonic() < deadline:
+            try:
+                state = Path(f"/proc/{worker}/stat").read_text().split()[2]
+            except FileNotFoundError:
+                state = None
+                break
             if state == "Z":
                 break
             time.sleep(0.02)
-        if Path(f"/proc/{worker}/stat").exists():
-            self.assertEqual(Path(f"/proc/{worker}/stat").read_text().split()[2], "Z")
+        self.assertIn(state, (None, "Z"))
 
     def test_plain_picker_and_shell_return_restore_terminal(self):
         terminal = self.open(locked=False)

@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <sys/types.h>
 #include <termios.h>
+#include <time.h>
 
 #define SP_PASSWORD_MAX 512
 #define SP_AVATAR_ID 730001
@@ -20,8 +21,17 @@ struct screen {
     int avatar_cols, avatar_rows;
     char clock_value[8];
 };
+enum network_state { NETWORK_OFFLINE, NETWORK_LOCAL, NETWORK_CONNECTED };
+struct system_status {
+    int battery;
+    bool charging, wifi;
+    enum network_state network;
+    time_t updated;
+};
+
 struct app {
     struct screen screen;
+    struct system_status status;
     struct termios original;
     bool raw, locked, busy, blocked, quit, worker_ready;
     unsigned int dots, selected, failures;
@@ -33,6 +43,9 @@ struct app {
     char shell[1024];
     char helper[4096];
 };
+
+void status_refresh(struct system_status *status);
+int status_format(const struct system_status *status, bool icons, char *output, size_t size);
 
 int graphics_avatar(struct screen *screen);
 int graphics_clock(struct screen *screen, const char *clock, int row, int col);

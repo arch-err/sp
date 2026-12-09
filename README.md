@@ -13,7 +13,7 @@ Keep `sp` and `sp-auth` together. `nix build` produces both in `result/bin`. Wit
 
 Arrows or j/k select; Enter launches; q or Ctrl+C exits the unlocked picker. Exiting a session returns to it. Hyprland uses UWSM, requires tty2–tty63, and refuses an existing graphical session.
 
-Ghostty/Kitty render the circular profile image and large clock. `--no-images` provides a text fallback; `--dec-clock` uses DEC double-height rows on supporting terminals. The UI needs 40 columns and 24 rows.
+Ghostty/Kitty render the circular profile image and large clock. `--no-images` provides a text fallback; `--dec-clock` uses DEC double-height rows on supporting terminals. The UI needs 40 columns and 24 rows. Battery level and network connectivity appear at the bottom right and refresh every three seconds; “Connected” means a configured network with a default route, not a verified Internet connection.
 
 `--lock` authenticates the current UID using `/etc/pam.d/sp` when present, otherwise the system `login` PAM service. The displayed profile name is `arch-err`. No PAM configuration, autologin, or TTY settings are installed.
 
