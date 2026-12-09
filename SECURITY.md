@@ -18,7 +18,7 @@ Ordinary termination and suspend signals are ignored while gated. SIGKILL and SI
 
 ## PAM configuration and testing
 
-The system-owned `sp` policy takes precedence over `login`. Choose a policy appropriate to the host; no policy is created automatically. The implementation supports one hidden password prompt and refuses unexpected additional prompts; it does not implement multi-step OTP conversations or password changes. Authentication uses PAM_DISALLOW_NULL_AUTHTOK and also checks the PAM account and resulting identity.
+The system-owned `sp` policy takes precedence over `login`. The NixOS module (`programs.sp.enable`) installs the host's default PAM policy for `sp`; package-only installation does not create one. Choose a policy appropriate to the host. The implementation supports one hidden password prompt and refuses unexpected additional prompts; it does not implement multi-step OTP conversations or password changes. Authentication uses PAM_DISALLOW_NULL_AUTHTOK and also checks the PAM account and resulting identity.
 
 The helper requires enough locked-memory allowance for its PAM stack. A low RLIMIT_MEMLOCK or a large PAM module stack can deny authentication. Configure the launching service's LimitMEMLOCK or the user's limits declaratively if necessary; the application does not weaken protections or raise limits itself.
 

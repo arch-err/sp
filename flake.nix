@@ -66,6 +66,9 @@
 
       checks = forAllSystems (system: {
         package = self.packages.${system}.sp;
+        integration = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix {
+          doCheck = true;
+        };
       });
       formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
     };
